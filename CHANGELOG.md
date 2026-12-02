@@ -5,6 +5,70 @@ All notable changes to S1er will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.2] - 2026-12-01
+
+### Fixed
+
+- **全局弹窗互斥与优先级仲裁**：新增 `AppPromptCoordinator` 统一串行化 `rootNavigatorKey` 上的安全验证页、版本升级弹窗与新功能弹窗（优先级：主动验证 > 版本升级 > 自动验证 > 新功能），彻底消除冷启动叠顶冲突；验证页关闭时增加路由栈顶校验，避免意外移除上方弹窗。
+
+### Changed
+
+- **人机安全验证全流程 UI/UX 优化**：
+  - 移动端 / macOS 在滑块通过触发二次跳转时抢先读取票据并 `stopLoading()` 截断论坛网页渲染，切换为原生「安全验证已通过 · 正在返回论坛…」过渡遮罩，消除闪现未登录网页版的问题；新增深浅主题色加载占位层、8 秒慢加载提示与中文断网/超时错误态。
+  - 精简验证页顶栏副标题并降权底部「我已完成验证」兜底按钮，聚焦滑块操作；错误页「前往验证」按钮在唤起与排队期间禁用防连点；验证通过返回主界面时统一弹出成功轻提示。
+  - Windows 原生 WebView2 验证窗口继承主窗口图标与深色标题栏，支持 DPI 自适应居中、加载/确认/通过/失败原生画布提示（`F5` 重载）及 `WEBVIEW2_UNAVAILABLE` 降级，主窗口同步展示「正在进行安全验证」伴随弹窗。
+- **升级弹窗重构**：按 Material 3 重构 `AppUpdateDialog` 布局（版本对比卡、圆角更新日志容器、错误横幅与精简底部操作栏），并在初始态直接提供「浏览器下载」「系统下载」等外部下载方式。
+
+## [0.17.1] - 2026-11-30
+
+### Fixed
+
+- **Windows 端人机安全验证无法通过与关闭闪退**：Windows 验证页改用独立的纯原生无 CDP WebView2 窗口（`com.s1er/esa_webview`），避免 `flutter_inappwebview_windows` 硬编码启用 CDP `Runtime.enable` 触发阿里云 ESA 风控；修复验证通过瞬间同步销毁导致的 COM 回调重入闪退与重入/主窗退出生命周期竞态。
+- **验证页使用真实原生 User-Agent**：取消对验证 WebView 强制伪装 iPhone Safari UA，消除桌面端与安卓端环境指纹矛盾。
+- **手动关闭与返回前抢救通行 Cookie**：全平台在用户滑完后提前点击关闭/返回时自动做一次快速 Cookie 检查（Windows 500ms / 移动端与 macOS 400ms 超时兜底），已签发新票据时自动带回主应用；iOS 禁用 `allowsBackForwardNavigationGestures` 避免左滑手势与滑块冲突。
+
+### Changed
+
+- **构建与发版提速**（#64）：开启 Windows MSVC `/MP` 多核编译、Android Gradle 并行与构建缓存，`release.ps1 build` 在 `flutter clean` 前后自动暂存复用 Windows NuGet 静态依赖包。
+
+## [0.17.0] - 2026-11-30
+
+### Added
+
+- **阿里云 ESA 人机安全验证闭环**（#63）：
+  - 在 `S1HttpClient` 精准识别阿里云 ESA 人机拦截响应（兼容 HTTP 200 及 403/405/503），对前台 GET 请求自动拉起全局单飞验证并重试一次，POST 写操作与静默请求安全降级为 `HumanVerificationRequiredException` 避免重复提交。
+  - 引入 `flutter_inappwebview`（Android / iOS / macOS / Windows；Web / Linux 条件降级外部浏览器提示）展示内置可见滑块验证页，验证通过后自动读取原生 `HttpOnly` 通行 Cookie（`acw_sc__v3` / `acw_tc` / `cdn_sec_tc`）并合并写入加密 `PersistCookieJar`，不破坏现有登录态。
+  - 在错误页新增「前往验证」主按钮，并在「设置 → 浏览行为」新增常驻「安全验证」入口，支持随时手动唤起验证。
+  - 针对切网/IP 变更场景优化：打开验证页前自动清理 WebView 旧 Host-Only ESA 票据并校验已离开拦截页，防止旧票据秒退或无限重弹。
+
+## [0.16.1] - 2026-11-25
+
+### Fixed
+
+- **桌面端分享长图底部内容丢失**（#62）：修复长帖分块截屏在最后一块被 `maxScrollExtent` 截住（clamp）时仍从第 0 行裁剪的问题，改为跳过与上一块重叠的顶部行并保留底部内容，同时将覆盖完整性校验改为基于实际逻辑区间。
+
+### Changed
+
+- **M3 提示条与分割线样式统一**：启动字体回退提示与桌面端首次缩至系统托盘提示改用全局 `S1SnackBar.showMessenger`，保持原有显示时长并统一图标、圆角与避让边距；桌面图标设置区 `Divider` 显式对齐 `colorScheme.outlineVariant`。
+
+## [0.16.0] - 2026-11-15
+
+### Changed
+
+- **主题列表与分类标签细节优化**（#61）：
+  - `ThreadCard` 行内分类标签从 `FilterChip`/`Chip` 改为胶囊形（`StadiumBorder`），收窄上下内边距（紧凑 `6×1`、标准 `7×2`）并按首行行高垂直居中，消除单行标题下方多余间距。
+  - 紧凑密度主题卡片上下内边距由 `5dp` 调整为 `8dp`，在保持同屏数量的同时改善上下呼吸感。
+- **楼层卡片与多楼层分享卡去线分层**（#61）：
+  - 移除读帖页 `PostItem` 作者头像栏下方的内部分割线，改为纯留白间距（`headerBodyGap`：标准 `10dp`、紧凑 `6dp`）。
+  - 优化 `ShareCard` 多楼层导出样式：去掉标题头底、楼层之间与页脚顶部的硬分割线，统一每层对称上下留白（`18dp`），楼层之间改用 `8dp` M3 画布色调分隔带（`S1Surface.page`），页脚改用弱浮层色调底（`S1Surface.floatingControl`），浅色/深色模式下与读帖页保持一致的色调层级。
+- **FAB 主色统一与紧凑密度适配**（#61）：
+  - 全局 `floatingActionButtonTheme` 改为单装饰色 `primary` / `onPrimary`；紧凑密度下普通与扩展 FAB 联动收窄至 40dp 档位（标准密度保持 56dp）。
+  - 滚动导航浮层 `S1ScrollNavGroup` 补齐 `elevation: 3` 柔和投影，与下方回复 FAB 悬浮层级一致。
+
+### Fixed
+
+- **分享卡预加载与 HTML 尾巴兼容**：预加载失败率阈值计算跳过头像失败项，避免个别用户头像加载失败时误中止长图分享；支持识别带 HTML 包裹的文末客户端小尾巴。
+
 ## [0.15.0] - 2026-11-13
 
 ### Changed

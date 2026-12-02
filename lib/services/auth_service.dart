@@ -142,7 +142,7 @@ class AuthService {
       }
     }
     if (!kIsWeb) {
-      await _httpClient.clearCookies();
+      await _httpClient.clearSessionCookies();
     }
   }
 

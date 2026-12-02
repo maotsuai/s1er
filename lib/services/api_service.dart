@@ -616,7 +616,10 @@ class ApiService {
       // 论坛升级后部分页面在 version=4 下稳定返回 Discuz System Error (503)，
       // 同一页换成 version=1 正常。只对 503 降一级重试；超时、断网等
       // 传输层错误不重试，避免把瞬时故障放大成重复请求。
-      if (e.response?.statusCode != 503) rethrow;
+      if (e.error is HumanVerificationRequiredException ||
+          e.response?.statusCode != 503) {
+        rethrow;
+      }
       talker.warning(
         'viewthread v4 returned 503, retrying with version=1 '
         'tid=$tid page=$page',

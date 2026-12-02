@@ -79,6 +79,42 @@ void main() {
     expect(await AppSessionStore().load(), isNull);
   });
 
+  test(
+    'login and logout clear credentials while keeping the ESA pass',
+    () async {
+      final appUri = Uri.parse('${ApiConfig.appApiUrl}user/login');
+      await client.cookieJar.saveFromResponse(appUri, [
+        Cookie('previous_auth', 'old-login')..path = '/',
+      ]);
+      await client.mergeEsaCookies([
+        Cookie('acw_sc__v3', 'verification-pass')
+          ..path = '/'
+          ..maxAge = 300,
+      ]);
+      final storedPass =
+          client.cookieJar.hostCookies[appUri.host]!['/']!['acw_sc__v3']!;
+      final expectedExpiry = DateTime.fromMillisecondsSinceEpoch(
+        (storedPass.createTimeStamp + 300) * Duration.millisecondsPerSecond,
+        isUtc: true,
+      );
+
+      final auth = AuthService(httpClient: client);
+      expect(await auth.login('alice', 'secret'), isNull);
+      expect(
+        adapter.appLoginCookieHeader,
+        contains('acw_sc__v3=verification-pass'),
+      );
+      expect(adapter.appLoginCookieHeader, isNot(contains('previous_auth')));
+      await auth.logout();
+
+      final jar = PersistCookieJar(storage: cookieStorage);
+      final cookies = await jar.loadForRequest(appUri);
+      expect(cookies.map((cookie) => cookie.name), ['acw_sc__v3']);
+      expect(cookies.single.expires, expectedExpiry);
+      expect(await AppSessionStore().load(), isNull);
+    },
+  );
+
   test('mobile login failure rolls back both persistent sessions', () async {
     adapter.mobileLoginSucceeds = false;
     final auth = AuthService(httpClient: client);
@@ -398,6 +434,7 @@ class _Adapter implements HttpClientAdapter {
   String? pageBody;
   int mobileReadCount = 0;
   Uri? lastMobileUri;
+  String? appLoginCookieHeader;
 
   @override
   void close({bool force = false}) {}
@@ -420,6 +457,7 @@ class _Adapter implements HttpClientAdapter {
       Headers.contentTypeHeader: [Headers.jsonContentType],
     };
     if (uri.path.endsWith('/user/login')) {
+      appLoginCookieHeader = options.headers['cookie']?.toString();
       if (!loginStarted.isCompleted) loginStarted.complete();
       await loginGate?.future;
       body = appLoginCode == 200

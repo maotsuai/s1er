@@ -217,10 +217,29 @@ function Step-Build {
     $arts = Get-ArtifactPaths $v
     $apkOut = Join-Path $Root 'build\app\outputs\flutter-apk'
 
-    # 每次打包前强制 clean，防止 Flutter/Gradle 增量缓存导致 APK 内残存旧版本号
+    # 每次打包前强制 clean，防止 Flutter/Gradle 增量缓存导致 APK 内残存旧版本号；
+    # 仅暂存复用 Windows NuGet 静态包目录（build\windows\x64\packages，不含版本信息），
+    # 避免每次发版重复从网络下载 WebView2 / WIL / nlohmann.json。
+    $winPackagesDir = Join-Path $Root 'build\windows\x64\packages'
+    $winPackagesStash = Join-Path $Root '.tmp\win-nuget-packages'
+    $stashedWinPackages = $false
+    if (-not $DryRun -and -not $SkipWindows -and (Test-Path $winPackagesDir)) {
+        if (Test-Path $winPackagesStash) { Remove-Item $winPackagesStash -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $winPackagesStash) | Out-Null
+        Move-Item -Path $winPackagesDir -Destination $winPackagesStash -Force
+        $stashedWinPackages = $true
+    }
+
     Write-Host "[build] Cleaning previous build cache..." -ForegroundColor Cyan
-    Invoke-FlutterBuild @('clean')
-    Invoke-FlutterBuild @('pub', 'get')
+    try {
+        Invoke-FlutterBuild @('clean')
+        Invoke-FlutterBuild @('pub', 'get')
+    } finally {
+        if ($stashedWinPackages -and (Test-Path $winPackagesStash)) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $winPackagesDir) | Out-Null
+            Move-Item -Path $winPackagesStash -Destination $winPackagesDir -Force
+        }
+    }
 
     if (-not $SkipApk -and $Platform -in @('all', 'android')) {
         # 1) Per-ABI splits (smaller downloads)
@@ -503,8 +522,25 @@ function Step-Manifest {
     $nameChanged = $json.latest -ne $v.Name
     $json.latest = $v.Name
     $json.publishedAt = $today
-    if ($nameChanged -or [string]::IsNullOrWhiteSpace($json.notes)) {
-        $json.notes = "Beta"
+    if ($nameChanged -or [string]::IsNullOrWhiteSpace($json.notes) -or $json.notes -eq 'Beta') {
+        $resolvedNotes = $null
+        $whatsNewPath = Join-Path $Root 'assets\changelog\whats_new.json'
+        if (Test-Path $whatsNewPath) {
+            try {
+                $wn = [System.IO.File]::ReadAllText($whatsNewPath, [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
+                $entry = $wn.entries | Where-Object { $_.version -eq $v.Name } | Select-Object -First 1
+                if ($entry -and $entry.highlights -and $entry.highlights.Count -gt 0) {
+                    $resolvedNotes = ($entry.highlights | ForEach-Object { "- $_" }) -join "`n"
+                }
+            } catch {}
+        }
+        if ([string]::IsNullOrWhiteSpace($resolvedNotes)) {
+            $clNotes = Get-ChangeLogSection $v.Name
+            if (-not [string]::IsNullOrWhiteSpace($clNotes) -and $clNotes -notmatch '^_No changelog entry') {
+                $resolvedNotes = $clNotes
+            }
+        }
+        $json.notes = if (-not [string]::IsNullOrWhiteSpace($resolvedNotes)) { $resolvedNotes } else { 'Beta' }
     }
     $json.channels.github = "https://github.com/$RepoSlug/releases/latest"
     $json.channels.androidApk = $apkUrl
