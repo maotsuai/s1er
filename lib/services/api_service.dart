@@ -735,6 +735,7 @@ class ApiService {
 
   /// API 登录：返回 null 表示成功，否则返回错误信息。
   ///
+  /// 遇到 ESA 拦截时透传验证错误，由登录页提供验证入口。
   /// [questionId] / [answer] 为 Discuz 安全提问（未设置时传 `0` / 空串）。
   Future<String?> login(
     String username,
@@ -843,6 +844,7 @@ class ApiService {
       }
       return '登录失败，请稍后重试';
     } catch (e) {
+      if (unwrapServerNotice(e) is HumanVerificationRequiredException) rethrow;
       return friendlyError(e, '登录');
     }
   }

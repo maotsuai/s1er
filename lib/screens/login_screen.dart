@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../config/login_security_questions.dart';
+import '../models/app_exceptions.dart';
 import '../providers/auth_provider.dart';
+import '../providers/esa_verification_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/s1_haptics.dart';
+import '../utils/esa_challenge.dart';
 import '../widgets/s1_system_bottom_inset.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -25,6 +28,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _obscurePassword = true;
   int _questionId = 0;
   String? _errorMessage;
+  HumanVerificationRequiredException? _verificationRequired;
 
   @override
   void dispose() {
@@ -38,6 +42,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isLoading) return;
     S1Haptics.medium();
     final username = _usernameController.text.trim();
     final password = _passwordController.text;
@@ -62,14 +67,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _verificationRequired = null;
     });
 
-    final error = await ref.read(authStateProvider.notifier).login(
-          username,
-          password,
-          questionId: _questionId,
-          answer: answer,
-        );
+    final String? error;
+    try {
+      error = await ref.read(authStateProvider.notifier).login(
+            username,
+            password,
+            questionId: _questionId,
+            answer: answer,
+          );
+    } on HumanVerificationRequiredException catch (challenge) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = challenge.message;
+        _verificationRequired = challenge;
+      });
+      return;
+    }
 
     if (!mounted) return;
 
@@ -81,6 +98,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _isLoading = false;
         _errorMessage = error;
       });
+    }
+  }
+
+  Future<void> _handleVerification() async {
+    final challenge = _verificationRequired;
+    if (_isLoading || challenge == null) return;
+    setState(() => _isLoading = true);
+    try {
+      final verified = await ref
+          .read(esaVerificationCoordinatorProvider)
+          .requestVerification(
+            targetUri: challenge.requestUri ??
+                Uri.parse(EsaChallengeDetector.verificationUrl),
+            userInitiated: true,
+          );
+      if (verified && mounted) {
+        setState(() {
+          _errorMessage = null;
+          _verificationRequired = null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -143,6 +183,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ),
+                        if (_verificationRequired != null) ...[
+                          const SizedBox(height: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: _isLoading ? null : _handleVerification,
+                            icon: const Icon(Icons.verified_user_outlined),
+                            label: const Text('前往验证'),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                       ],
                       TextField(

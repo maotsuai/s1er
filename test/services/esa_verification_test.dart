@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:s1er/config/api_config.dart';
 import 'package:s1er/config/resource_domains.dart';
 import 'package:s1er/models/app_exceptions.dart';
 import 'package:s1er/services/api_service.dart';
+import 'package:s1er/services/auth_service.dart';
 import 'package:s1er/services/esa_verification_coordinator.dart';
 import 'package:s1er/services/http_client.dart';
 
@@ -93,6 +95,8 @@ List<Cookie> _sampleEsaCookies() => [
     ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('EsaVerificationCoordinator', () {
     test('returns false when no handler is registered', () async {
       final obtained = <List<Cookie>>[];
@@ -419,6 +423,39 @@ void main() {
         expect(requests, 1);
       },
     );
+
+    for (final blockedApi in ['App', 'Mobile']) {
+      test('login surfaces a $blockedApi ESA challenge without replaying POST',
+          () async {
+        FlutterSecureStorage.setMockInitialValues({});
+        var postCount = 0;
+        setUpClient((options) async {
+          if (options.method == 'POST') {
+            postCount++;
+            if (blockedApi == 'App' || postCount == 2) {
+              return _esaChallengeBody(statusCode: 403);
+            }
+            return _okJsonBody({
+              'success': true,
+              'code': 200,
+              'data': {'uid': '42', 'username': 'alice', 'sid': 'test-token'},
+            });
+          }
+          return _okJsonBody({
+            'Variables': {'formhash': 'abc12345'},
+          });
+        });
+        final auth = AuthService(httpClient: client);
+
+        await expectLater(
+          auth.login('alice', 'secret'),
+          throwsA(isA<HumanVerificationRequiredException>()),
+        );
+        expect(postCount, blockedApi == 'App' ? 1 : 2);
+        expect(auth.isLoggedIn, isFalse);
+        expect(client.appSessions.current, isNull);
+      });
+    }
 
     test('stops after one retry when retried GET is still blocked by ESA',
         () async {

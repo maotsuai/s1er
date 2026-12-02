@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import '../config/env_config.dart';
+import '../models/app_exceptions.dart';
 import '../models/user.dart';
 import 'http_client.dart';
 import 'api_service.dart';
@@ -82,6 +83,8 @@ class AuthService {
       } catch (cleanupError) {
         talker.warning('Login cleanup failed (${cleanupError.runtimeType})');
       }
+      final reason = unwrapServerNotice(e);
+      if (reason is HumanVerificationRequiredException) throw reason;
       return userFacingError(e);
     } finally {
       _loginInProgress = false;
