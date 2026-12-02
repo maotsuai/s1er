@@ -1,20 +1,20 @@
 {
-  "latest": "0.15.0",
+  "latest": "0.17.2",
   "minSupported": "0.3.2",
-  "notes": "Beta — 0.15.0：分享卡重新拉开标题、正文、作者和水印的字号层级，阅读焦点回到正文；分享卡图片去掉边框并严格左对齐正文，长截图与窄图观感更干净",
-  "publishedAt": "2026-11-15",
+  "notes": "Beta — 0.17.2：修复冷启动时安全验证页、升级弹窗与新功能弹窗可能叠顶冲突的问题，统一按优先级顺次展示；优化安全验证全流程体验：滑块通过后直接展示原生成功过渡页并返回论坛，不再闪现移动版网页，加载中与断网时提供更清晰的中文提示",
+  "publishedAt": "2026-12-02",
   "channels": {
     "github": "https://github.com/maotsuai/s1er/releases/latest",
-    "androidApk": "https://github.com/maotsuai/s1er/releases/download/v0.15.0+25/s1er-0.15.0%2B25-android-universal.apk",
-    "androidArm64V8aApk": "https://github.com/maotsuai/s1er/releases/download/v0.15.0+25/s1er-0.15.0%2B25-android-arm64-v8a.apk",
-    "androidArmeabiV7aApk": "https://github.com/maotsuai/s1er/releases/download/v0.15.0+25/s1er-0.15.0%2B25-android-armeabi-v7a.apk",
-    "androidX8664Apk": "https://github.com/maotsuai/s1er/releases/download/v0.15.0+25/s1er-0.15.0%2B25-android-x86_64.apk",
+    "androidApk": "https://github.com/maotsuai/s1er/releases/download/v0.17.2+30/s1er-0.17.2%2B30-android-universal.apk",
+    "androidArm64V8aApk": "https://github.com/maotsuai/s1er/releases/download/v0.17.2+30/s1er-0.17.2%2B30-android-arm64-v8a.apk",
+    "androidArmeabiV7aApk": "https://github.com/maotsuai/s1er/releases/download/v0.17.2+30/s1er-0.17.2%2B30-android-armeabi-v7a.apk",
+    "androidX8664Apk": "https://github.com/maotsuai/s1er/releases/download/v0.17.2+30/s1er-0.17.2%2B30-android-x86_64.apk",
     "androidNetdisk": null,
     "netdiskHint": null,
-    "windows": "https://github.com/maotsuai/s1er/releases/download/v0.15.0+25/s1er-0.15.0%2B25-windows-x64.zip",
+    "windows": "https://github.com/maotsuai/s1er/releases/download/v0.17.2+30/s1er-0.17.2%2B30-windows-x64.zip",
     "linux": null,
     "macos": null,
-    "ios": "https://github.com/maotsuai/s1er/releases/tag/v0.15.0+25",
+    "ios": "https://github.com/maotsuai/s1er/releases/tag/v0.17.2+30",
     "play": null
   }
 }
