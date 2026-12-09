@@ -147,9 +147,10 @@ void main() async {
     final localData = AppLocalData(db);
     await localData.loadEssentials();
     diagnosticLog.attach(localData.settings);
-    diagnosticLog.record('app.start', details: {
-      'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
-    });
+    diagnosticLog.record(
+      'app.start',
+      details: {'platform': kIsWeb ? 'web' : defaultTargetPlatform.name},
+    );
     await _loadEmoticonCatalog();
 
     // 自定义字体必须在首帧构建主题前注册：主题按 activeFamily 选族，
