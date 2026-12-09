@@ -14,6 +14,7 @@ class AttendancePluginPage {
     this.level,
     this.formhash,
     this.unavailable = false,
+    this.recognized = false,
   });
 
   /// 今日是否已签到（页面存在 checkin 表单即为未签到）。
@@ -34,7 +35,8 @@ class AttendancePluginPage {
   /// 插件被论坛停用/移除（页面提示「插件不存在或已关闭」）。
   final bool unavailable;
 
-  static const _checkinForm = 'op=checkin';
+  final bool recognized;
+
   static const _checkinSubmitName = 'checkinsubmit';
 
   static AttendancePluginPage parse(String html) {
@@ -46,24 +48,30 @@ class AttendancePluginPage {
       return const AttendancePluginPage(signedToday: false, unavailable: true);
     }
 
-    final hasCheckinForm =
-        html.contains(_checkinForm) && html.contains(_checkinSubmitName);
+    final checkinForm = RegExp(
+      r'<form\b[^>]*op=checkin[^>]*>([\s\S]*?)</form>',
+      caseSensitive: false,
+    ).firstMatch(html)?.group(1);
+    final hasCheckinForm = checkinForm?.contains(_checkinSubmitName) == true;
+    final signedToday =
+        html.contains('muanyun-053-actions') &&
+        RegExp(
+          r'<button\b[^>]*\bdisabled\b[^>]*>[\s\S]*?今日已签到[\s\S]*?</button>',
+        ).hasMatch(html);
 
     return AttendancePluginPage(
-      signedToday: !hasCheckinForm,
+      signedToday: signedToday,
+      recognized: hasCheckinForm || signedToday,
       consecutiveDays: _statValue(html, '连续签到'),
       totalDays: _statValue(html, '累计签到'),
       level: _headerStatValue(html, '当前等级'),
-      formhash: _formhash(html),
+      formhash: _formhash(checkinForm ?? html),
     );
   }
 
   /// 统计卡片：`<div class="...-stat-value">2</div>` + `<div class="...-stat-label">累计签到</div>`。
-  static int? _statValue(String html, String label) => _valueBeforeLabel(
-        html,
-        valueClass: 'stat-value',
-        label: label,
-      );
+  static int? _statValue(String html, String label) =>
+      _valueBeforeLabel(html, valueClass: 'stat-value', label: label);
 
   /// 头部统计：`<div class="...-header-stat-value">贝壳</div>`（等级是名称，通常非数字）。
   static int? _headerStatValue(String html, String label) => _valueBeforeLabel(
@@ -92,9 +100,7 @@ class AttendancePluginPage {
   }
 
   static String? _formhash(String html) {
-    final match = RegExp(
-      r'name="formhash"\s+value="([^"]+)"',
-    ).firstMatch(html);
+    final match = RegExp(r'name="formhash"\s+value="([^"]+)"').firstMatch(html);
     final value = match?.group(1)?.trim() ?? '';
     return value.isEmpty ? null : value;
   }
@@ -105,11 +111,13 @@ class AttendanceCheckinOutcome {
   const AttendanceCheckinOutcome({
     required this.signed,
     required this.message,
+    this.recognized = false,
     this.consecutiveDays,
   });
 
   final bool signed;
   final String message;
+  final bool recognized;
   final int? consecutiveDays;
 
   static AttendanceCheckinOutcome parse(String html) {
@@ -131,6 +139,7 @@ class AttendanceCheckinOutcome {
 
     return AttendanceCheckinOutcome(
       signed: succeeded,
+      recognized: title != null || text != null,
       message: plainText.isNotEmpty ? plainText : (title ?? '签到状态未知，请刷新后确认'),
       consecutiveDays: int.tryParse(consecutive ?? ''),
     );

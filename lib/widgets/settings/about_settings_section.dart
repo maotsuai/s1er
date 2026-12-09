@@ -6,6 +6,8 @@ import 'package:talker_flutter/talker_flutter.dart';
 import '../../models/app_exceptions.dart';
 import '../../providers/talker_provider.dart';
 import '../../providers/update_check_provider.dart';
+import '../../providers/diagnostic_export_provider.dart';
+import '../../utils/error_handler.dart';
 import '../../screens/whats_new_screen.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/s1_snack_bar.dart';
@@ -37,9 +39,38 @@ class AboutSettingsSection extends StatelessWidget {
             _VersionTile(),
             _ChangelogTile(),
             _CheckUpdateTile(),
+            _DiagnosticExportTile(),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DiagnosticExportTile extends ConsumerWidget {
+  const _DiagnosticExportTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final exporting = ref.watch(diagnosticExportProvider).isLoading;
+    ref.listen(diagnosticExportProvider, (_, next) {
+      if (next.hasError) {
+        S1SnackBar.show(
+          context,
+          message: friendlyError(next.error!, '导出诊断日志', next.stackTrace),
+        );
+      }
+    });
+    return ListTile(
+      leading: const Icon(Icons.bug_report_outlined),
+      title: Text(exporting ? '正在打包诊断日志…' : '导出诊断日志'),
+      subtitle: const Text('打包近期签到过程与请求结果，通过系统分享发送 ZIP'),
+      enabled: !exporting,
+      onTap: exporting
+          ? null
+          : () => ref.read(diagnosticExportProvider.notifier).export(),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: const RoundedRectangleBorder(borderRadius: S1Shape.small),
     );
   }
 }
@@ -73,16 +104,15 @@ class _VersionTileState extends ConsumerState<_VersionTile> {
   Widget build(BuildContext context) {
     final packageInfo = ref.watch(packageInfoProvider);
     final scheme = Theme.of(context).colorScheme;
-    const itemShape = RoundedRectangleBorder(
-      borderRadius: S1Shape.small,
-    );
+    const itemShape = RoundedRectangleBorder(borderRadius: S1Shape.small);
 
     return packageInfo.when(
       data: (info) => ListTile(
         leading: Icon(Icons.info_outline, color: scheme.onSurfaceVariant),
         title: const Text('版本'),
-        subtitle:
-            Text('${info.version} (${info.buildNumber}) · $buildModeLabel'),
+        subtitle: Text(
+          '${info.version} (${info.buildNumber}) · $buildModeLabel',
+        ),
         onTap: _onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 8),
         shape: itemShape,
@@ -92,9 +122,8 @@ class _VersionTileState extends ConsumerState<_VersionTile> {
         title: const Text('版本'),
         subtitle: Text(
           '加载中…',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 8),
         shape: itemShape,
@@ -104,9 +133,8 @@ class _VersionTileState extends ConsumerState<_VersionTile> {
         title: const Text('版本'),
         subtitle: Text(
           '未知',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant),
         ),
         onTap: _onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -122,25 +150,20 @@ class _ChangelogTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const itemShape = RoundedRectangleBorder(
-      borderRadius: S1Shape.small,
-    );
+    const itemShape = RoundedRectangleBorder(borderRadius: S1Shape.small);
 
     return ListTile(
       leading: Icon(Icons.newspaper_outlined, color: scheme.onSurfaceVariant),
       title: const Text('更新日志'),
       subtitle: Text(
         '查看各版本更新说明',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: scheme.onSurfaceVariant),
       ),
       onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const WhatsNewScreen(),
-          ),
-        );
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen()));
       },
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       shape: itemShape,
@@ -183,22 +206,17 @@ class _CheckUpdateTileState extends ConsumerState<_CheckUpdateTile> {
 
   @override
   Widget build(BuildContext context) {
-    final checking = ref.watch(
-      updateCheckProvider.select((s) => s.isChecking),
-    );
+    final checking = ref.watch(updateCheckProvider.select((s) => s.isChecking));
     final scheme = Theme.of(context).colorScheme;
-    const itemShape = RoundedRectangleBorder(
-      borderRadius: S1Shape.small,
-    );
+    const itemShape = RoundedRectangleBorder(borderRadius: S1Shape.small);
 
     return ListTile(
       leading: Icon(Icons.system_update_alt, color: scheme.onSurfaceVariant),
       title: const Text('检查更新'),
       subtitle: Text(
         checking ? '正在检查…' : '从发布渠道获取最新版本',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: scheme.onSurfaceVariant),
       ),
       enabled: !checking,
       onTap: checking ? null : _onTap,

@@ -6,6 +6,7 @@ import '../models/attendance_result.dart';
 import '../services/forum_tools_service.dart';
 import '../services/settings_store.dart';
 import '../services/talker.dart';
+import '../services/diagnostic_log.dart';
 import '../utils/daily_attendance_store.dart';
 import 'auth_provider.dart';
 import 'forum_tools_provider.dart';
@@ -114,6 +115,7 @@ class DailyAttendanceNotifier extends Notifier<DailyAttendanceState> {
   /// 手动触发或已授权的启动自动签到；并发请求直接忽略。
   Future<void> sign({bool automatic = false}) async {
     if (state.isSubmitting) return;
+    diagnosticLog.record('attendance.start', details: {'automatic': automatic});
     final auth = ref.read(authStateProvider);
     final uid = auth.user?.uid.trim() ?? '';
     if (automatic) {
@@ -127,6 +129,7 @@ class DailyAttendanceNotifier extends Notifier<DailyAttendanceState> {
             uid: uid,
             now: DateTime.now(),
           )) {
+        diagnosticLog.record('attendance.skip', details: {'cached': true});
         return;
       }
     }

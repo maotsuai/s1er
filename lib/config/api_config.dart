@@ -65,10 +65,7 @@ class ApiConfig {
   ///
   /// `mobile=no`：尽量要 PC 模板（含 SWFUpload）；Web 手机 UA 仍可能落到触屏，
   /// 解析器会回退 `uploadformdata`。
-  static String replyEditorUrl({
-    required String tid,
-    required String fid,
-  }) =>
+  static String replyEditorUrl({required String tid, required String fid}) =>
       '$forumPostUrl?mod=post&action=reply'
       '&fid=${Uri.encodeQueryComponent(fid)}'
       '&tid=${Uri.encodeQueryComponent(tid)}'
@@ -126,10 +123,7 @@ class ApiConfig {
       '&inajax=1&ajaxtarget=${Uri.encodeQueryComponent(ajaxTarget)}';
 
   /// 含论坛附件时的网页回复提交。
-  static String webReplySubmitUrl({
-    required String fid,
-    required String tid,
-  }) =>
+  static String webReplySubmitUrl({required String fid, required String tid}) =>
       '$forumPostUrl?mod=post&action=reply&fid=${Uri.encodeQueryComponent(fid)}'
       '&tid=${Uri.encodeQueryComponent(tid)}'
       '&extra=&replysubmit=yes&inajax=1';
@@ -169,7 +163,7 @@ class ApiConfig {
       '$baseUrl/plugin.php?id=muanyun_053&mobile=no';
 
   static String dailyAttendanceCheckinUrl() =>
-      '$baseUrl/plugin.php?id=muanyun_053&op=checkin';
+      '$baseUrl/plugin.php?id=muanyun_053&op=checkin&mobile=no';
 
   /// 小黑屋公开处罚列表（cursor 分页）。
   static String darkRoomUrl({String? cursor}) {
@@ -186,10 +180,7 @@ class ApiConfig {
       '$baseUrl/thread-$tid-$page-1.html';
 
   /// Discuz 按 pid 跳楼：浏览器会 302 到所在页并定位该楼。
-  static String threadFindpostUrl({
-    required String tid,
-    required String pid,
-  }) =>
+  static String threadFindpostUrl({required String tid, required String pid}) =>
       '$forumPostUrl?mod=redirect&goto=findpost&pid=$pid&ptid=$tid';
 
   static String forumBrowserUrl({required String fid, required int page}) =>

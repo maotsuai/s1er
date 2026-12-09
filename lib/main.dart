@@ -27,6 +27,7 @@ import 'services/http_client.dart';
 import 'services/sentry_bootstrap.dart';
 import 'services/sentry_event_filter.dart';
 import 'services/talker.dart';
+import 'services/diagnostic_log.dart';
 import 'services/windows_portable_updater.dart';
 import 'utils/web_reload.dart'
     if (dart.library.js_interop) 'utils/web_reload_web.dart';
@@ -35,8 +36,9 @@ import 'utils/web_crash_reporter.dart'
 
 Future<void> _loadEmoticonCatalog() async {
   try {
-    final packsRaw =
-        await rootBundle.loadString(EmoticonCatalog.packsAssetPath);
+    final packsRaw = await rootBundle.loadString(
+      EmoticonCatalog.packsAssetPath,
+    );
     EmoticonCatalog.applyPacksJson(jsonDecode(packsRaw));
   } catch (e, st) {
     talker.handle(e, st, 'Emoticon packs.json load skipped');
@@ -145,6 +147,11 @@ void main() async {
     final db = AppDatabase();
     final localData = AppLocalData(db);
     await localData.loadEssentials();
+    diagnosticLog.attach(localData.settings);
+    diagnosticLog.record(
+      'app.start',
+      details: {'platform': kIsWeb ? 'web' : defaultTargetPlatform.name},
+    );
     await _loadEmoticonCatalog();
 
     // 自定义字体必须在首帧构建主题前注册：主题按 activeFamily 选族，
@@ -152,9 +159,7 @@ void main() async {
     final fontRestore = await FontImportService.tryRestoreFont();
 
     final container = ProviderContainer(
-      overrides: [
-        localDataProvider.overrideWithValue(localData),
-      ],
+      overrides: [localDataProvider.overrideWithValue(localData)],
     );
 
     // 字体文件失效：清掉持久化设置，避免设置页仍显示「已启用自定义字体」
@@ -229,10 +234,7 @@ void main() async {
     }
 
     runApp(
-      UncontrolledProviderScope(
-        container: container,
-        child: const S1App(),
-      ),
+      UncontrolledProviderScope(container: container, child: const S1App()),
     );
 
     // 已回退到系统字体：让用户知道原因。
@@ -277,10 +279,7 @@ class _InitErrorApp extends StatelessWidget {
                   color: Theme.of(context).colorScheme.error,
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  '应用初始化失败',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+                Text('应用初始化失败', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 8),
                 Text(
                   '$error',

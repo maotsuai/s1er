@@ -12,6 +12,7 @@ import '../utils/discuz_submit_response.dart';
 import '../utils/error_handler.dart';
 import 'attendance_plugin_parser.dart';
 import 'http_client.dart';
+import 'diagnostic_log.dart';
 
 /// 低频论坛工具：好友列表、每日签到、小黑屋。
 class ForumToolsService {
@@ -60,11 +61,7 @@ class ForumToolsService {
   /// 用户在个人页展开卡片时调用：只读页面，不产生签到写入。
   Future<AttendanceResult> fetchAttendanceStatus() async {
     try {
-      final response = await _httpClient.get(
-        ApiConfig.dailyAttendancePageUrl(),
-        options: Options(responseType: ResponseType.plain),
-      );
-      final html = response.data?.toString() ?? '';
+      final html = await _fetchAttendancePage();
       if (html.contains('id="loginform') || html.contains('name="login"')) {
         throw LoginRequiredException();
       }
@@ -80,25 +77,53 @@ class ForumToolsService {
 
   /// 用户点击或授权自动签到后调用；POST 会产生服务端签到写入，失败不自动重试。
   Future<AttendanceResult> dailySign() async {
-    final formhash = await _httpClient.requireFormhash();
-    if (formhash == null) {
-      return const AttendanceResult(
-        outcome: AttendanceOutcome.failed,
-        message: '无法获取表单验证串，请刷新后重试',
-      );
-    }
-
     try {
+      // The plugin form owns both readiness and the current CSRF token.
+      // In particular, cold-start automation must read it before any write.
+      final html = await _fetchAttendancePage();
+      final page = AttendancePluginPage.parse(html);
+      final status = parseAttendancePage(html);
+      if (status.outcome != AttendanceOutcome.ready) {
+        _recordAttendanceResult(status);
+        return status;
+      }
+      final formhash = page.formhash;
+      diagnosticLog.record(
+        'attendance.form',
+        details: {
+          'tokenPresent': formhash != null,
+          'tokenChanged': formhash != _httpClient.currentFormhash,
+        },
+      );
+      if (formhash == null) {
+        const result = AttendanceResult(
+          outcome: AttendanceOutcome.failed,
+          message: '签到页面缺少表单验证串，请刷新后重试',
+        );
+        _recordAttendanceResult(result);
+        return result;
+      }
+      _httpClient.updateFormhash(formhash);
       final response = await _httpClient.post(
-        ApiConfig.dailyAttendanceCheckinUrl(),
+        '${ApiConfig.dailyAttendanceCheckinUrl()}&formhash=${Uri.encodeQueryComponent(formhash)}',
         data: <String, String>{'formhash': formhash, 'checkinsubmit': '1'},
         options: Options(
           contentType: Headers.formUrlEncodedContentType,
           responseType: ResponseType.plain,
+          // A concurrent Mobile API response can change the shared token.
+          // Keep the URL and body tied to this plugin form.
+          extra: {'s1SkipFormhash': true},
         ),
       );
-      return parseAttendanceResponse(response.data?.toString() ?? '');
+      _recordAttendanceResponse('submit', response);
+      final result = parseAttendanceResponse(response.data?.toString() ?? '');
+      _recordAttendanceResult(result);
+      return result;
     } catch (e, st) {
+      diagnosticLog.record(
+        'attendance.error',
+        details: {'errorType': e.runtimeType.toString()},
+      );
       return AttendanceResult(
         outcome: AttendanceOutcome.failed,
         message: friendlyError(e, '每日签到', st),
@@ -106,11 +131,58 @@ class ForumToolsService {
     }
   }
 
+  Future<String> _fetchAttendancePage() async {
+    final response = await _httpClient.get(
+      ApiConfig.dailyAttendancePageUrl(),
+      options: Options(responseType: ResponseType.plain),
+    );
+    _recordAttendanceResponse('page', response);
+    return response.data?.toString() ?? '';
+  }
+
+  static void _recordAttendanceResponse(String stage, Response response) {
+    final html = response.data?.toString() ?? '';
+    diagnosticLog.record(
+      'attendance.response',
+      details: {
+        'stage': stage,
+        'status': response.statusCode,
+        'contentType': response.headers.value(Headers.contentTypeHeader) ?? '',
+        'bodyLength': html.length,
+        'hasPluginResult': html.contains('muanyun-053-message-'),
+        'hasLoginForm': html.contains('loginform'),
+        'hasCheckinForm': html.contains('checkinsubmit'),
+        'hasInvalidRequest': html.contains('invalid_request'),
+        'hasFormhashError':
+            html.contains('submit_invalid') || html.contains('非法请求'),
+      },
+    );
+  }
+
+  static void _recordAttendanceResult(AttendanceResult result) {
+    diagnosticLog.record(
+      'attendance.result',
+      details: {'outcome': result.outcome.name, 'message': result.message},
+    );
+  }
+
   /// 解析签到插件页面（`mobile=no` 桌面模板）。
   static AttendanceResult parseAttendancePage(String html) {
     final page = AttendancePluginPage.parse(html);
     if (page.unavailable) {
       return _pluginUnavailableResult;
+    }
+    if (html.contains('loginform') || html.contains('name="login"')) {
+      return const AttendanceResult(
+        outcome: AttendanceOutcome.failed,
+        message: '论坛网页登录态已失效，请重新登录',
+      );
+    }
+    if (!page.recognized) {
+      return AttendanceResult(
+        outcome: AttendanceOutcome.unknown,
+        message: _attendanceFallbackMessage(html),
+      );
     }
     if (page.signedToday) {
       return AttendanceResult(
@@ -222,6 +294,18 @@ class ForumToolsService {
       );
     }
 
+    if (outcome.recognized) {
+      final already =
+          outcome.message.contains('今日已签到') ||
+          outcome.message.contains('今天已经签到');
+      return AttendanceResult(
+        outcome: already
+            ? AttendanceOutcome.alreadySigned
+            : AttendanceOutcome.failed,
+        message: outcome.message,
+      );
+    }
+
     // 兜底：旧插件 / Discuz 通用 handler 语义（`inajax=1` 响应）。
     final succeed = DiscuzSubmitResponse.extractHandlerMessage(
       html,
@@ -274,6 +358,9 @@ class ForumToolsService {
 
   /// 签到失败/未知时给用户的文案：抽取服务端提示文字，拿不到就不展示 HTML。
   static String _attendanceFallbackMessage(String html) {
+    if (html.contains('invalid_request') || html.contains('submit_invalid')) {
+      return '签到请求校验失败，请刷新后重试';
+    }
     final text = DiscuzSubmitResponse.extractMessagetextParagraph(html)?.trim();
     if (text != null && text.isNotEmpty && !text.contains('<')) return text;
     return '签到失败，请稍后重试';
