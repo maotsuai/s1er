@@ -77,6 +77,7 @@ class ForumToolsService {
 
   /// 用户点击或授权自动签到后调用；POST 会产生服务端签到写入，失败不自动重试。
   Future<AttendanceResult> dailySign() async {
+    var stage = 'page';
     try {
       // The plugin form owns both readiness and the current CSRF token.
       // In particular, cold-start automation must read it before any write.
@@ -104,6 +105,7 @@ class ForumToolsService {
         return result;
       }
       _httpClient.updateFormhash(formhash);
+      stage = 'submit';
       final response = await _httpClient.post(
         '${ApiConfig.dailyAttendanceCheckinUrl()}&formhash=${Uri.encodeQueryComponent(formhash)}',
         data: <String, String>{'formhash': formhash, 'checkinsubmit': '1'},
@@ -122,7 +124,11 @@ class ForumToolsService {
     } catch (e, st) {
       diagnosticLog.record(
         'attendance.error',
-        details: {'errorType': e.runtimeType.toString()},
+        details: {
+          'stage': stage,
+          'errorType': e is DioException ? e.type.name : e.runtimeType.toString(),
+          if (e is DioException) 'status': e.response?.statusCode,
+        },
       );
       return AttendanceResult(
         outcome: AttendanceOutcome.failed,

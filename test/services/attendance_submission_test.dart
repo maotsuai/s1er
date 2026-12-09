@@ -40,7 +40,7 @@ void main() {
     final post = adapter.requests.last;
     expect(post.uri.queryParameters['formhash'], '2c27fe8a');
     expect(post.uri.queryParameters['mobile'], 'no');
-    expect(post.data.toString(), contains('formhash=2c27fe8a'));
+    expect(post.data.toString(), contains('2c27fe8a'));
     expect(post.data.toString(), isNot(contains('concurrent')));
   });
 

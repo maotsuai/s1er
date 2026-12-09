@@ -14,6 +14,15 @@ import 'package:s1er/services/http_client.dart';
 
 void main() {
   group('ForumToolsService transport', () {
+    test('attendance preflight failure prevents submission', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final adapter = _CaptureAdapter(throwOnFetch: true);
+      final client = S1HttpClient.test(container, Dio()..httpClientAdapter = adapter);
+      final result = await ForumToolsService(client).dailySign();
+      expect(result.outcome, AttendanceOutcome.failed);
+      expect(adapter.requests.map((request) => request.method), ['GET']);
+    });
     test('server blacklist uses GET HTML endpoint and parses page', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
@@ -27,10 +36,8 @@ void main() {
       final client = S1HttpClient.test(container, dio);
       final service = ForumToolsService(client);
 
-      final result = await service.getServerBlacklistPage(
-        uid: '426519',
-        page: 1,
-      );
+      final result =
+          await service.getServerBlacklistPage(uid: '426519', page: 1);
 
       expect(result.items.single.uid, '7');
       expect(result.totalPages, 2);
@@ -75,8 +82,9 @@ void main() {
         addTearDown(container.dispose);
         container.read(formhashProvider.notifier).update('fh123');
         final adapter = _CaptureAdapter(
-          responseBody: File('test/fixtures/muanyun_sign_page_ready.html')
-              .readAsStringSync(),
+          responseBody: File(
+            'test/fixtures/muanyun_sign_page_ready.html',
+          ).readAsStringSync(),
           throwOnPost: true,
         );
         final dio = Dio()..httpClientAdapter = adapter;
@@ -101,8 +109,9 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       final adapter = _CaptureAdapter(
-        responseBody: File('test/fixtures/muanyun_sign_page_ready.html')
-            .readAsStringSync(),
+        responseBody: File(
+          'test/fixtures/muanyun_sign_page_ready.html',
+        ).readAsStringSync(),
       );
       final dio = Dio()..httpClientAdapter = adapter;
       final client = S1HttpClient.test(container, dio);
@@ -141,26 +150,26 @@ void main() {
       expect(req.responseType, ResponseType.plain);
     });
 
-    test(
-      'dark room rethrows DioException carrying maintenance notice',
-      () async {
-        // 生产链路里 S1HttpClient.onError 会把错误体公告包进
-        // DioException(error: ServerMaintenanceException)；catch 分支须先
-        // unwrapServerNotice 再判型，原样 rethrow 而非包一层 Exception。
-        // （.test 构造器不装配拦截器，故在适配器侧直接构造该形态。）
-        final container = ProviderContainer();
-        addTearDown(container.dispose);
-        final adapter = _CaptureAdapter(throwMaintenanceNotice: '服务器维护中');
-        final dio = Dio()..httpClientAdapter = adapter;
-        final client = S1HttpClient.test(container, dio);
-        final service = ForumToolsService(client);
+    test('dark room rethrows DioException carrying maintenance notice',
+        () async {
+      // 生产链路里 S1HttpClient.onError 会把错误体公告包进
+      // DioException(error: ServerMaintenanceException)；catch 分支须先
+      // unwrapServerNotice 再判型，原样 rethrow 而非包一层 Exception。
+      // （.test 构造器不装配拦截器，故在适配器侧直接构造该形态。）
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final adapter = _CaptureAdapter(
+        throwMaintenanceNotice: '服务器维护中',
+      );
+      final dio = Dio()..httpClientAdapter = adapter;
+      final client = S1HttpClient.test(container, dio);
+      final service = ForumToolsService(client);
 
-        await expectLater(
-          service.getDarkRoom(cursor: '78648'),
-          throwsA(isA<ServerMaintenanceException>()),
-        );
-      },
-    );
+      await expectLater(
+        service.getDarkRoom(cursor: '78648'),
+        throwsA(isA<ServerMaintenanceException>()),
+      );
+    });
   });
 }
 
